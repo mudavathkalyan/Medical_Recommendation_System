@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartHealth Advisor</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.1/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+/* Navbar logo */
+.logo { width: 50px; height: 50px; margin-left: 2px; }
+.myimg { width: 50px; height: 50px; border: 2px solid black; border-radius: 25px; }
+
+/* Headings */
+h1.text-green, h3.text-green { color: #00ff7f; text-shadow:1px1px2px #000; }
+
+/* Form container */
+.container.my-4 { background: #1a1a1a; color: #e0e0e0; border-radius: 15px; padding: 40px; box-shadow:0 4px 20px rgba(0,0,0,0.6); transition: transform 0.2s; }
+.container.my-4:hover { transform: scale(1.02); }
+
+/* Inputs */
+.form-control { background:#2b2b2b; color:#fff; border:1px solid #555; border-radius:10px; padding:12px; transition:border-color 0.3s, box-shadow 0.3s; }
+.form-control:focus { border-color:#1ae77d; box-shadow:0 0 8px #00ff7f33; color:#fff; background:#2b2b2b; }
+
+/* Buttons */
+#startSpeechRecognition { background:#007bff; border:1px solid #00ff7f; color:#fff; padding:10px 20px; border-radius:20px; transition:all 0.3s; }
+#startSpeechRecognition:hover { background:#00aaff; cursor:pointer; }
+
+.btn-danger { background:#ff4c4c; border-color:#ff4c4c; font-weight:bold; transition:all 0.3s; }
+.btn-danger:hover { background:#ff6666; cursor:pointer; }
+
+.toggle-button { padding:6px; font-size:18px; font-weight:bold; width:150px; border-radius:5px; transition:all 0.3s; border:none; margin-bottom:10px; }
+.toggle-button:hover { opacity:0.85; transform:translateY(-2px); cursor:pointer; }
+
+/* Info boxes */
+.info-box { background:#1c1c1c; border-radius:10px; padding:15px 20px; margin-bottom:15px; box-shadow:0 4px 10px rgba(0,0,0,0.5); transition: transform 0.2s; }
+.info-box:hover { transform: scale(1.02); }
+.info-box h4 { margin-bottom:10px; font-weight:bold; }
+.info-box p, .info-box ul { color:#f1f1f1; font-size:16px; line-height:1.5; }
+
+/* Transcription display */
+#transcription { margin-top:10px; padding:10px; border-radius:10px; background:#2b2b2b; color:#00ff7f; font-weight:bold; min-height:30px; }
+
+/* Read more toggle */
+.read-more { color: #00ff7f; cursor:pointer; font-weight:bold; margin-left:5px; }
+
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
+<div class="container-fluid">
+<div class="logo"><img class="myimg" src="{{ url_for('static', filename='img.png') }}" alt=""></div>
+<a class="navbar-brand" href="#">SmartHealth Advisor</a>
+<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent">
+<span class="navbar-toggler-icon"></span></button>
+<div class="collapse navbar-collapse" id="navbarContent">
+<ul class="navbar-nav me-auto mb-2 mb-lg-0">
+<li class="nav-item"><a class="nav-link active" href="#">Home</a></li>
+<li class="nav-item"><a class="nav-link" href="/about">About</a></li>
+<li class="nav-item"><a class="nav-link" href="/contact">Contact</a></li>
+<li class="nav-item"><a class="nav-link" href="/developer">Developer</a></li>
+<li class="nav-item"><a class="nav-link" href="/blog">Blog</a></li>
+</ul>
+<form class="d-flex" role="search">
+<input class="form-control me-2" type="search" placeholder="Search">
+<button class="btn btn-outline-success" type="submit">Search</button>
+</form>
+</div>
+</div>
+</nav>
+
+<!-- Main Form -->
+<h1 class="mt-4 my-4 text-center text-blue">SmartHealth Advisor</h1>
+<h3 class="text-center text-blue mb-4">Understanding your health is as easy as asking a question.</h3>
+
+<div class="container my-4">
+<form action="/predict" method="post">
+<div class="form-group">
+<label>Enter up to 4 Symptoms:</label>
+<input type="text" class="form-control" name="symptom1" placeholder="Symptom 1 (e.g., itching)" required><br>
+<input type="text" class="form-control" name="symptom2" placeholder="Symptom 2 (optional)"><br>
+<input type="text" class="form-control" name="symptom3" placeholder="Symptom 3 (optional)"><br>
+<input type="text" class="form-control" name="symptom4" placeholder="Symptom 4 (optional)">
+</div><br>
+<button type="button" id="startSpeechRecognition" class="btn btn-primary">Start Speech Recognition</button><br>
+<div id="transcription"></div><br>
+<button type="submit" class="btn btn-danger btn-lg w-100">Predict</button>
+</form>
+</div>
+
+
+{% if predicted_disease %}
+<!-- Download PDF Button -->
+<div class="container my-2 text-center">
+  <button id="downloadPDF" class="btn btn-success btn-lg w-50">
+    <i class="bi bi-file-earmark-pdf"></i> Download Health Report
+  </button>
+</div>
+{% endif %}
+
+<!-- Include jsPDF library -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+{% if predicted_disease %}
+const pdfBtn = document.getElementById('downloadPDF');
+pdfBtn.addEventListener('click', () => {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'pt', format:'a4'});
+    let margin = 40;
+    let y = 50;
+
+    // Header box
+    doc.setFillColor(0, 102, 204); // Blue header
+    doc.rect(margin, y, 520, 40, 'F');
+    doc.setFontSize(20);
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.text("Health Report", 270, y + 27, {align: "center"});
+    y += 60;
+
+    // Reset font color
+    doc.setTextColor(0,0,0);
+    doc.setFontSize(14);
+    doc.setFont("helvetica", "bold");
+
+    // Disease
+    doc.text("🧬 Disease:", margin, y);
+    doc.setFont("helvetica", "normal");
+    y += 20;
+    doc.text("{{ predicted_disease }}", margin + 20, y);
+    y += 30;
+
+    // Description
+    doc.setFont("helvetica", "bold");
+    doc.text("📖 Description:", margin, y);
+    y += 20;
+    doc.setFont("helvetica", "normal");
+    const descriptionLines = doc.splitTextToSize("{{ dis_des }}", 500);
+    descriptionLines.forEach(line => {
+        doc.text(line, margin + 20, y);
+        y += 18;
+    });
+    y += 10;
+
+    // Precautions
+    doc.setFont("helvetica", "bold");
+    doc.text("⚕️ Precautions:", margin, y);
+    y += 20;
+    doc.setFont("helvetica", "normal");
+    const precautions = "{{ my_precautions|join(', ') }}".split(',').map(s => s.trim());
+    precautions.forEach(item => {
+        doc.text("• " + item, margin + 20, y);
+        y += 18;
+    });
+    y += 10;
+
+    // Medicines
+    doc.setFont("helvetica", "bold");
+    doc.text("💊 Medicines:", margin, y);
+    y += 20;
+    doc.setFont("helvetica", "normal");
+    const meds = "{{ medications|join(', ') }}".split(',').map(s => s.trim());
+    meds.forEach(item => {
+        doc.text("• " + item, margin + 20, y);
+        y += 18;
+    });
+    y += 10;
+
+    // Workouts
+    doc.setFont("helvetica", "bold");
+    doc.text("🏋️‍♀️ Workouts:", margin, y);
+    y += 20;
+    doc.setFont("helvetica", "normal");
+    const workouts = "{{ workout|join(', ') }}".split(',').map(s => s.trim());
+    workouts.forEach(item => {
+        doc.text("• " + item, margin + 20, y);
+        y += 18;
+    });
+    y += 10;
+
+    // Diet Recommendations
+    doc.setFont("helvetica", "bold");
+    doc.text("🥗 Diet Recommendations:", margin, y);
+    y += 20;
+    doc.setFont("helvetica", "normal");
+    const diets = "{{ my_diet|join(', ') }}".split(',').map(s => s.trim());
+    diets.forEach(item => {
+        doc.text("• " + item, margin + 20, y);
+        y += 18;
+    });
+    y += 30;
+
+    // Footer line
+    doc.setDrawColor(0);
+    doc.setLineWidth(0.5);
+    doc.line(margin, y, 560, y);
+    y += 10;
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "italic");
+    doc.text("Generated via Health Prediction System", margin, y);
+
+    doc.save('Health_Report.pdf');
+});
+{% endif %}
+</script>
+
+
+
+
+{% if predicted_disease %}
+<!-- Results Accordion -->
+<div class="container my-4">
+<h1 class="text-center mb-4">ML Prediction Results</h1>
+<div class="accordion" id="resultsAccordion">
+
+<!-- Disease -->
+<div class="accordion-item info-box">
+<h2 class="accordion-header" id="headingDisease">
+<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDisease">
+🧬 Disease
+</button></h2>
+<div id="collapseDisease" class="accordion-collapse collapse" data-bs-parent="#resultsAccordion">
+<div class="accordion-body">
+<p>{{ predicted_disease }} 
+<button class="btn btn-sm btn-outline-light ms-2" onclick="copyText('{{ predicted_disease }}')"><i class="bi bi-clipboard"></i> Copy</button></p>
+</div>
+</div>
+</div>
+
+<!-- Description -->
+<div class="accordion-item info-box">
+<h2 class="accordion-header" id="headingDesc">
+<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDesc">
+📖 Description
+</button></h2>
+<div id="collapseDesc" class="accordion-collapse collapse" data-bs-parent="#resultsAccordion">
+<div class="accordion-body">
+<p id="descText">{{ dis_des[:300] }}{% if dis_des|length > 300 %}...<span class="read-more" onclick="toggleReadMore('descTextFull')">Read more</span>{% endif %}</p>
+<p id="descTextFull" style="display:none;">{{ dis_des }}</p>
+<button class="btn btn-sm btn-outline-light" onclick="copyText('{{ dis_des }}')"><i class="bi bi-clipboard"></i> Copy</button>
+</div>
+</div>
+</div>
+
+<!-- Precautions -->
+<div class="accordion-item info-box">
+<h2 class="accordion-header" id="headingPrecaution">
+<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePrecaution">
+⚕️ Precautions
+</button></h2>
+<div id="collapsePrecaution" class="accordion-collapse collapse" data-bs-parent="#resultsAccordion">
+<div class="accordion-body">
+<ul>
+{% for i in my_precautions %}
+<li>{{ i }}</li>
+{% endfor %}
+</ul>
+<button class="btn btn-sm btn-outline-light" onclick="copyText('{{ my_precautions|join(', ') }}')"><i class="bi bi-clipboard"></i> Copy</button>
+</div>
+</div>
+</div>
+
+<!-- Medicines -->
+<div class="accordion-item info-box">
+<h2 class="accordion-header" id="headingMeds">
+<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseMeds">
+💊 Medicines
+</button></h2>
+<div id="collapseMeds" class="accordion-collapse collapse" data-bs-parent="#resultsAccordion">
+<div class="accordion-body">
+<ul>{% for i in medications %}<li>{{ i }}</li>{% endfor %}</ul>
+<button class="btn btn-sm btn-outline-light" onclick="copyText('{{ medications|join(', ') }}')"><i class="bi bi-clipboard"></i> Copy</button>
+</div>
+</div>
+</div>
+
+<!-- Workouts -->
+<div class="accordion-item info-box">
+<h2 class="accordion-header" id="headingWorkouts">
+<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseWorkouts">
+🏋️‍♀️ Workouts
+</button></h2>
+<div id="collapseWorkouts" class="accordion-collapse collapse" data-bs-parent="#resultsAccordion">
+<div class="accordion-body">
+<ul>{% for i in workout %}<li>{{ i }}</li>{% endfor %}</ul>
+<button class="btn btn-sm btn-outline-light" onclick="copyText('{{ workout|join(', ') }}')"><i class="bi bi-clipboard"></i> Copy</button>
+</div>
+</div>
+</div>
+
+<!-- Diets -->
+<div class="accordion-item info-box">
+<h2 class="accordion-header" id="headingDiets">
+<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDiets">
+🥗 Diet Recommendations
+</button></h2>
+<div id="collapseDiets" class="accordion-collapse collapse" data-bs-parent="#resultsAccordion">
+<div class="accordion-body">
+<ul>{% for i in my_diet %}<li>{{ i }}</li>{% endfor %}</ul>
+<button class="btn btn-sm btn-outline-light" onclick="copyText('{{ my_diet|join(', ') }}')"><i class="bi bi-clipboard"></i> Copy</button>
+</div>
+</div>
+</div>
+
+<!-- Copy All Button -->
+<div class="text-center my-3">
+<button class="btn btn-success" onclick="copyAllResults()"><i class="bi bi-clipboard-check"></i> Copy All Results</button>
+</div>
+
+</div>
+</div>
+
+{% endif %}
+
+<!-- Social Share Buttons -->
+<div class="text-center my-3">
+    <p>Share your results:</p>
+    <!-- WhatsApp -->
+    <a href="https://api.whatsapp.com/send?text={{ predicted_disease }}%0A{{ dis_des }}%0APrecautions:%20{{ my_precautions|join(', ') }}%0AMedicines:%20{{ medications|join(', ') }}%0AWorkouts:%20{{ workout|join(', ') }}%0ADiets:%20{{ my_diet|join(', ') }}" 
+       target="_blank" class="btn btn-success me-2">
+       <i class="bi bi-whatsapp"></i> WhatsApp
+    </a>
+    <!-- Twitter -->
+    <a href="https://twitter.com/intent/tweet?text={{ predicted_disease }}%0A{{ dis_des }}%0APrecautions:%20{{ my_precautions|join(', ') }}%0AMedicines:%20{{ medications|join(', ') }}%0AWorkouts:%20{{ workout|join(', ') }}%0ADiets:%20{{ my_diet|join(', ') }}" 
+       target="_blank" class="btn btn-info me-2">
+       <i class="bi bi-twitter"></i> Twitter
+    </a>
+    <!-- Email -->
+    <a href="mailto:?subject=My Health Prediction Results&body={{ predicted_disease }}%0A{{ dis_des }}%0APrecautions:%20{{ my_precautions|join(', ') }}%0AMedicines:%20{{ medications|join(', ') }}%0AWorkouts:%20{{ workout|join(', ') }}%0ADiets:%20{{ my_diet|join(', ') }}" 
+       class="btn btn-warning text-dark">
+       <i class="bi bi-envelope"></i> Email
+    </a>
+</div>
+
+<!-- Footer -->
+<footer class="bg-dark text-light pt-5 pb-4 mt-5">
+<div class="container text-md-left">
+<div class="row">
+<div class="col-md-3"><h5 class="text-info">SmartHealth Advisor</h5><p>Empowering people with AI-powered health insights.</p></div>
+<div class="col-md-3"><h5 class="text-info">Quick Links</h5><p><a href="/" class="text-light text-decoration-none">Home</a></p></div>
+<div class="col-md-3"><h5 class="text-info">Resources</h5><p><a href="#" class="text-light">Health Tips</a></p></div>
+<div class="col-md-3"><h5 class="text-info">Contact</h5><p>Rgukt Basar, India</p><p>support@smarthealth.com</p></div>
+</div>
+<hr>
+<p class="text-center">© <span id="year"></span> SmartHealth Advisor — All Rights Reserved</p>
+</div>
+</footer>
+
+<script>
+// Dynamic footer year
+document.getElementById('year').textContent = new Date().getFullYear();
+
+// Speech recognition
+const startBtn = document.getElementById('startSpeechRecognition');
+const transcriptionDiv = document.getElementById('transcription');
+startBtn.addEventListener('click', () => {
+const recognition = new webkitSpeechRecognition();
+recognition.lang = 'en-US';
+recognition.onresult = (event) => {
+const result = event.results[0][0].transcript;
+if(transcriptionDiv.textContent.length>0){ transcriptionDiv.textContent += ", " + result; } 
+else { transcriptionDiv.textContent = result; }
+};
+recognition.start();
+});
+
+// Copy function
+function copyText(text){ navigator.clipboard.writeText(text).then(()=>alert('Copied!')); }
+
+// Copy All function
+function copyAllResults(){
+let allText = '';
+allText += 'Disease: {{ predicted_disease }}\n';
+allText += 'Description: {{ dis_des }}\n';
+allText += 'Precautions: {{ my_precautions|join(", ") }}\n';
+allText += 'Medicines: {{ medications|join(", ") }}\n';
+allText += 'Workouts: {{ workout|join(", ") }}\n';
+allText += 'Diets: {{ my_diet|join(", ") }}';
+navigator.clipboard.writeText(allText).then(()=>alert('All results copied!'));
+}
+
+// Read more toggle
+function toggleReadMore(id){
+const full = document.getElementById(id);
+full.style.display = full.style.display==='none'?'block':'none';
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.1/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
